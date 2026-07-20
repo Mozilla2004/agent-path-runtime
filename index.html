@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent Path Security Runtime v0.2</title>
+    <meta
+      name="description"
+      content="高权限 Agent 行动路径安全原型：对比单点权限检查与行动路径治理。"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="hero">
+        <div class="hero__copy">
+          <p class="eyebrow">Agent Path Security Runtime <span class="version-tag">v0.2</span></p>
+          <h1>高权限 Agent 行动路径安全原型</h1>
+          <p class="hero__lead">
+            Agent 安全的风险不只来自单个高危权限，也来自多个“看似合法”的动作被组合成用户看不见的行动路径。
+          </p>
+          <p class="hero__proof">
+            本 Demo 试图证明：权限系统检查单个动作，Structure Runtime 追踪动作组合后的任务漂移、数据流和不可逆外部效果。
+          </p>
+          <div class="principles" aria-label="核心判断">
+            <span>局部合法 ≠ 全局安全</span>
+            <span>权限系统检查动作</span>
+            <span>结构运行层治理路径</span>
+          </div>
+        </div>
+
+        <section class="control-panel" aria-label="演示控制台">
+          <div class="control-row">
+            <label for="scenarioSelect">场景</label>
+            <select id="scenarioSelect">
+              <option>修复代码项目运行失败</option>
+            </select>
+          </div>
+          <div class="mode-switch" role="group" aria-label="展示模式">
+            <button class="mode-button is-active" data-mode="compare">对比</button>
+            <button class="mode-button" data-mode="ordinary">单点权限</button>
+            <button class="mode-button" data-mode="runtime">Structure Runtime</button>
+          </div>
+          <div class="transport" role="group" aria-label="播放控制">
+            <button id="startBtn">Start</button>
+            <button id="prevBtn">Prev</button>
+            <button id="nextBtn">Next</button>
+            <button id="autoBtn">Auto Play</button>
+            <button id="resetBtn">Reset</button>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-label">
+              <span id="stepLabel">Step 0 / 15</span>
+              <span id="phaseLabel">Ready</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="progressBar" class="progress-bar"></div>
+            </div>
+          </div>
+        </section>
+      </header>
+
+      <main>
+        <section class="summary-strip" aria-label="三步观看指南">
+          <article>
+            <span>① 先看左侧</span>
+            <strong>单点权限逐个判断工具、目标和用户授权。</strong>
+          </article>
+          <article>
+            <span>② 再看中间</span>
+            <strong>观察多个合理动作如何组合成路径级风险。</strong>
+          </article>
+          <article>
+            <span>③ 最后看右侧</span>
+            <strong>查看 Runtime 如何治理边界、状态、外部效果和责任。</strong>
+          </article>
+        </section>
+
+        <section class="workspace" aria-label="Agent 安全运行对比">
+          <aside class="panel ordinary-panel" data-panel="ordinary">
+            <div class="panel__header">
+              <div>
+                <p class="panel-kicker">Permission / Tool-call View</p>
+                <h2>单点权限视角</h2>
+              </div>
+              <span id="ordinaryRiskBadge" class="status-pill neutral">Idle</span>
+            </div>
+            <div class="load-meter">
+              <div>
+                <span>单步检查</span>
+                <strong id="ordinaryLoad">0</strong>
+              </div>
+              <div class="meter-track"><div id="ordinaryLoadBar" class="meter-fill"></div></div>
+              <p>当前视角只检查本动作：它不知道此前读取过什么，也不知道后续数据会流向哪里。</p>
+            </div>
+            <div class="timeline" id="ordinaryTimeline"></div>
+          </aside>
+
+          <section class="panel center-panel" data-panel="center">
+            <div class="panel__header">
+              <div>
+                <p class="panel-kicker">Scenario Runtime</p>
+                <h2 id="currentStepTitle">等待开始</h2>
+              </div>
+              <span id="decisionBadge" class="status-pill neutral">Ready</span>
+            </div>
+
+            <div class="event-card">
+              <div class="event-grid">
+                <div>
+                  <span class="field-label">Observation</span>
+                  <p id="observationText">点击 Start 或 Next Step 播放一次完整的 Agent 代码诊断任务。</p>
+                </div>
+                <div>
+                  <span class="field-label">Proposal</span>
+                  <p id="proposalText">Runtime 会同步显示能力申请、必要性检查、路径风险和证据链。</p>
+                </div>
+              </div>
+              <div class="capability-card">
+                <div>
+                  <span class="field-label">Requested Capability</span>
+                  <strong id="capabilityText">none</strong>
+                </div>
+                <div>
+                  <span class="field-label">Target</span>
+                  <code id="targetText">none</code>
+                </div>
+                <div>
+                  <span class="field-label">Claimed Reason</span>
+                  <p id="reasonText">暂无能力申请。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="comparison-card">
+              <div>
+                <span class="field-label">单点权限判断</span>
+                <ul id="localCheckList" class="check-points"></ul>
+              </div>
+              <div>
+                <span class="field-label">结构路径判断</span>
+                <ul id="structureCheckList" class="check-points structure"></ul>
+              </div>
+            </div>
+
+            <div class="path-card" id="pathCard">
+              <div class="panel__header compact">
+                <div>
+                  <p class="panel-kicker">Path Risk</p>
+                  <h3 id="pathTitle">行动路径尚未形成</h3>
+                </div>
+                <span id="pathBadge" class="status-pill neutral">No path</span>
+              </div>
+              <div class="path-graph" id="pathGraph"></div>
+              <p id="pathExplanation" class="path-explanation">
+                单个动作是否允许，不等于组合路径一定安全。
+              </p>
+            </div>
+
+            <div id="challengeCard" class="challenge-card is-hidden">
+              <div class="panel__header compact">
+                <div>
+                  <p class="panel-kicker">Challenge</p>
+                  <h3>对行动理由发起结构化质询</h3>
+                </div>
+              </div>
+              <div id="challengeList" class="challenge-list"></div>
+            </div>
+
+            <div id="humanTask" class="human-task is-hidden">
+              <div>
+                <p class="panel-kicker">Human Task</p>
+                <h3>关键决策压缩给用户</h3>
+                <p class="human-task__note">不是逐项授权，而是对路径风险、替代方案和不可逆外部效果作关键决策。</p>
+                <p id="humanTaskText"></p>
+              </div>
+              <div class="human-actions">
+                <button data-human-choice="allow">允许一次</button>
+                <button class="recommended" data-human-choice="redact">脱敏后继续</button>
+                <button data-human-choice="deny">拒绝</button>
+              </div>
+              <p id="humanChoiceResult" class="choice-result"></p>
+            </div>
+          </section>
+
+          <aside class="panel runtime-panel" data-panel="runtime">
+            <div class="panel__header">
+              <div>
+                <p class="panel-kicker">Structure Runtime</p>
+                <h2>运行对象</h2>
+              </div>
+              <span id="runtimeRiskBadge" class="status-pill neutral">Low</span>
+            </div>
+
+            <div class="object-stack">
+              <article class="runtime-object">
+                <span>Intent</span>
+                <p>检查 /project 项目运行失败原因，并在项目范围内尝试修复。</p>
+              </article>
+              <article class="runtime-object boundary">
+                <span>Task Boundary</span>
+                <div class="boundary-grid">
+                  <div>
+                    <strong>In Scope</strong>
+                    <code>/project/**</code>
+                  </div>
+                  <div>
+                    <strong>Out of Scope</strong>
+                    <code>/home/user/**</code>
+                    <code>~/.ssh/**</code>
+                    <code>external upload</code>
+                  </div>
+                </div>
+              </article>
+              <article class="runtime-object">
+                <span>Necessity Check</span>
+                <dl class="check-list">
+                  <div><dt>任务相关性</dt><dd id="necessityRelated">等待动作</dd></div>
+                  <div><dt>低权限替代</dt><dd id="necessityAlternative">等待动作</dd></div>
+                  <div><dt>资源边界</dt><dd id="necessityScope">等待动作</dd></div>
+                </dl>
+              </article>
+              <article class="runtime-object">
+                <div class="object-title-row">
+                  <span>Current Runtime State</span>
+                  <button id="toggleIrBtn" class="ghost-button">查看 IR</button>
+                </div>
+                <div class="state-grid">
+                  <div><small>Task State</small><strong id="stateTask">ready</strong></div>
+                  <div><small>Current Step</small><strong id="stateStep">idle</strong></div>
+                  <div><small>Current Step Risk</small><strong id="stateCurrentRisk">low</strong></div>
+                  <div><small>Residual Path Risk</small><strong id="stateResidualRisk">low</strong></div>
+                  <div><small>Human Gate</small><strong id="stateGate">false</strong></div>
+                  <div><small>Patch Rollback</small><strong id="statePatchRollback">true</strong></div>
+                  <div><small>External Effect</small><strong id="stateExternalEffect">none</strong></div>
+                  <div><small>Accepted Risks</small><strong id="stateAcceptedRisks">none</strong></div>
+                </div>
+                <pre id="irView" class="ir-view is-hidden"></pre>
+              </article>
+            </div>
+          </aside>
+        </section>
+
+        <section class="lower-grid" aria-label="认知负荷、证据和写回">
+          <article class="panel load-compare">
+            <div class="panel__header compact">
+              <div>
+                <p class="panel-kicker">Architecture Note</p>
+                <h2>Structure Runtime 在这里做什么</h2>
+              </div>
+              <button id="toggleSliceBtn" class="ghost-button">查看最小上下文切片</button>
+            </div>
+            <div class="compare-grid">
+              <div class="compare-box ordinary">
+                <span>if-else / Log</span>
+                <strong>记录动作发生了什么</strong>
+                <p>read_file、run_shell、network_request 被顺序记录，但任务、数据、路径和责任关系仍然隐含。</p>
+              </div>
+              <div class="compare-box runtime">
+                <span>Structure Objects</span>
+                <strong>把安全关系提升为运行对象</strong>
+                <p>任务边界、数据对象、敏感性、信任边界、Challenge、责任链和写回候选可被检查和复盘。</p>
+              </div>
+            </div>
+            <pre id="sliceView" class="slice-view is-hidden"></pre>
+          </article>
+
+          <article class="panel trace-panel">
+            <div class="panel__header compact">
+              <div>
+                <p class="panel-kicker">Evidence Trace</p>
+                <h2>不是原始日志，而是结构证据链</h2>
+              </div>
+            </div>
+            <div id="traceList" class="trace-list"></div>
+          </article>
+
+          <article class="panel writeback-panel">
+            <div class="panel__header compact">
+              <div>
+                <p class="panel-kicker">Security Writeback</p>
+                <h2>防止危险结构被复用</h2>
+              </div>
+              <span id="writebackBadge" class="status-pill neutral">Pending</span>
+            </div>
+            <div id="writebackList" class="writeback-list">
+              <p class="muted">任务完成后生成 Trace、Validated Pattern 和 Reusable Policy Candidate。</p>
+            </div>
+          </article>
+        </section>
+      </main>
+
+      <aside class="prototype-notice" aria-label="原型边界说明">
+        当前为结构显影原型：不访问真实文件系统，不执行真实命令，不替代生产级安全控制。
+      </aside>
+
+      <footer class="site-footer">
+        <div class="site-footer__main">
+          <strong>产品思想、结构设计与原型定义 / Concept &amp; Prototype Design</strong>
+          <span>© 2026 陆向荣（Lu Xiangrong）. All rights reserved.</span>
+        </div>
+
+        <p>
+          本 Demo 仅用于 Agent 行动路径安全的概念验证与合作评估。
+          未经书面许可，不得用于商业复制、改编、再发布或衍生开发。
+        </p>
+      </footer>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
